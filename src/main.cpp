@@ -38,6 +38,7 @@ void loop()
   }
   else
   {
+    process_swd_commands();
     do_nrf_swd();
   }
 }

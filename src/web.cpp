@@ -16,8 +16,8 @@
 #include "glitcher.h"
 #include "defines.h"
 
-const char* ssid = "REPLACE_WITH_YOUR_WIFI_SSID";
-const char* password = "REPLACE_WITH_YOUR_WIFI_PASSWORD";
+const char* ssid = "Marcin_Ruter_Ping";
+const char* password = "PieknaUmywalka123";
 
 const char *http_username = "admin";
 const char *http_password = "admin";
@@ -234,8 +234,8 @@ void init_web()
                   }
                   else if (swd_cmd == "erase_all")
                   {
-                    nrf_erase_all();
-                    answer = "nRF erased";
+                    request_nrf_erase_all();
+                    answer = "Erase started";
                   }
                   else if (is_nrf_connected() == 1)
                   {
@@ -332,8 +332,8 @@ void init_web()
 
                 if (swd_cmd == "erase_all")
                 {
-                  erase_flash();
-                  answer = "Everything erased";
+                  request_nrf_erase_all();
+                  answer = "Erase started";
                 }
                 else if (swd_cmd == "page_erase")
                 {

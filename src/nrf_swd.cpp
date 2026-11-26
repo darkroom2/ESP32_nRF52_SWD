@@ -6,6 +6,10 @@
 #include "defines.h"
 #include "nrf_swd.h"
 #include "swd.h"
+#include "glitcher.h"
+#include <driver/gpio.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 #include <FS.h>
 #include <SPIFFS.h>
 
@@ -24,6 +28,27 @@ volatile float _speed = 0;
 
 nrf_info_struct nrf_ufcr;
 bool new_info = false;
+volatile bool erase_all_pending = false;
+volatile bool erase_all_running = false;
+
+void request_nrf_erase_all()
+{
+  if (!erase_all_running)
+  {
+    erase_all_pending = true;
+  }
+}
+
+void process_swd_commands()
+{
+  if (erase_all_pending)
+  {
+    erase_all_pending = false;
+    erase_all_running = true;
+    nrf_erase_all();
+    erase_all_running = false;
+  }
+}
 
 uint32_t nrf_begin(bool muted)
 {
@@ -72,7 +97,7 @@ void do_nrf_swd()
   }
 }
 
-uint32_t nrf_read_port(bool APorDP, uint8_t address)
+uint32_t nrf_read_port(bool APorDP, uint8_t address, bool muted)
 {
   uint32_t temp = 0;
   if (APorDP)
@@ -81,7 +106,8 @@ uint32_t nrf_read_port(bool APorDP, uint8_t address)
     DP_Read(address, temp);
   DP_Read(DP_RDBUFF, temp);
   DP_Read(DP_RDBUFF, temp);
-  Serial.printf("%s Read reg: 0x%02x : 0x%08x\r\n", APorDP ? "AP" : "DP", address, temp);
+  if (!muted)
+    Serial.printf("%s Read reg: 0x%02x : 0x%08lx\r\n", APorDP ? "AP" : "DP", address, (unsigned long)temp);
   return temp;
 }
 
@@ -94,7 +120,7 @@ void nrf_write_port(bool APorDP, uint8_t address, uint32_t value)
     DP_Write(address, value);
   DP_Read(DP_RDBUFF, temp);
   DP_Read(DP_RDBUFF, temp);
-  Serial.printf("%s Write reg: 0x%02x : 0x%08x\r\n", APorDP ? "AP" : "DP", address, value);
+  Serial.printf("%s Write reg: 0x%02x : 0x%08lx\r\n", APorDP ? "AP" : "DP", address, (unsigned long)value);
 }
 
 void nrf_abort_all()
@@ -111,6 +137,7 @@ void nrf_halt()
   while (retry--)
   {
     AP_Write(AP_DRW, 0xA05F0003);
+    yield();
   }
 }
 
@@ -138,7 +165,7 @@ uint32_t read_register(uint32_t address, bool muted)
   bool state3 = DP_Read(DP_RDBUFF, temp);
   bool state4 = DP_Read(DP_RDBUFF, temp);
   if (!muted)
-    Serial.printf("%i%i%i%i Read Register: 0x%08x : 0x%08x\r\n", state1, state2, state3, state4, address, temp);
+    Serial.printf("%i%i%i%i Read Register: 0x%08lx : 0x%08lx\r\n", state1, state2, state3, state4, (unsigned long)address, (unsigned long)temp);
   return temp;
 }
 
@@ -149,26 +176,29 @@ void write_register(uint32_t address, uint32_t value, bool muted)
   bool state2 = AP_Write(AP_DRW, value);
   bool state3 = DP_Read(DP_RDBUFF, temp);
   if (!muted)
-    Serial.printf("%i%i%i Write Register: 0x%08x : 0x%08x\r\n", state1, state2, state3, address, value);
+    Serial.printf("%i%i%i Write Register: 0x%08lx : 0x%08lx\r\n", state1, state2, state3, (unsigned long)address, (unsigned long)value);
 }
 
 uint8_t write_flash(uint32_t address, uint32_t value)
 {
   write_register(0x4001e504, 1);
   long timeout = millis();
-  while (read_register(0x4001e400) != 1)
+  while (read_register(0x4001e400, true) != 1)
   {
     if(millis()-timeout>100)return 1;
+    vTaskDelay(pdMS_TO_TICKS(10));
   }
   write_register(address, value);
-  while (read_register(0x4001e400) != 1)
+  while (read_register(0x4001e400, true) != 1)
   {
     if(millis()-timeout>100)return 1;
+    vTaskDelay(pdMS_TO_TICKS(10));
   }
   write_register(0x4001e504, 0);
-  while (read_register(0x4001e400) != 1)
+  while (read_register(0x4001e400, true) != 1)
   {
     if(millis()-timeout>100)return 1;
+    vTaskDelay(pdMS_TO_TICKS(10));
   }
   return 0;
 }
@@ -177,21 +207,24 @@ uint8_t erase_flash()
 {
   write_register(0x4001e504, 2);
   long timeout = millis();
-  while (read_register(0x4001e400) != 1)
+  while (read_register(0x4001e400, true) != 1)
   {
     if(millis()-timeout>100)return 1;
+    vTaskDelay(pdMS_TO_TICKS(10));
   }
   write_register(0x4001e50c, 1);
   timeout = millis();
-  while (read_register(0x4001e400) != 1)
+  while (read_register(0x4001e400, true) != 1)
   {
     if(millis()-timeout>1000)return 1;
+    vTaskDelay(pdMS_TO_TICKS(10));
   }
   write_register(0x4001e504, 0);
   timeout = millis();
-  while (read_register(0x4001e400) != 1)
+  while (read_register(0x4001e400, true) != 1)
   {
     if(millis()-timeout>100)return 1;
+    vTaskDelay(pdMS_TO_TICKS(10));
   }
   return 0;
 }
@@ -200,21 +233,24 @@ uint8_t erase_page(uint32_t page)
 {
   write_register(0x4001e504, 2);
   long timeout = millis();
-  while (read_register(0x4001e400) != 1)
+  while (read_register(0x4001e400, true) != 1)
   {
     if(millis()-timeout>100)return 1;
+    vTaskDelay(pdMS_TO_TICKS(10));
   }
   write_register(0x4001e508, page);
   timeout = millis();
-  while (read_register(0x4001e400) != 1)
+  while (read_register(0x4001e400, true) != 1)
   {
     if(millis()-timeout>500)return 1;
+    vTaskDelay(pdMS_TO_TICKS(10));
   }
   write_register(0x4001e504, 0);
   timeout = millis();
-  while (read_register(0x4001e400) != 1)
+  while (read_register(0x4001e400, true) != 1)
   {
     if(millis()-timeout>100)return 1;
+    vTaskDelay(pdMS_TO_TICKS(10));
   }
   return 0;
 }
@@ -291,9 +327,10 @@ uint8_t nrf_write_bank(uint32_t address, uint32_t buffer[], int size)
 
   write_register(0x4001e504, 1); // NVIC Enable writing
   long timeout = millis();
-  while (read_register(0x4001e400) != 1)
+  while (read_register(0x4001e400, true) != 1)
   {
     if(millis()-timeout>100)return 3;
+    vTaskDelay(pdMS_TO_TICKS(10));
   }
 
   AP_Write(AP_CSW, 0xa2000012);
@@ -305,6 +342,7 @@ uint8_t nrf_write_bank(uint32_t address, uint32_t buffer[], int size)
     AP_Write(AP_DRW, buffer[posi / 4]);
     while (micros() < end_micros)
     {
+      yield();
     };
   }
 
@@ -314,9 +352,10 @@ uint8_t nrf_write_bank(uint32_t address, uint32_t buffer[], int size)
 
   write_register(0x4001e504, 0); // NVIC Diasble writing
   timeout = millis();
-  while (read_register(0x4001e400) != 1)
+  while (read_register(0x4001e400, true) != 1)
   {
     if(millis()-timeout>100)return 3;
+    vTaskDelay(pdMS_TO_TICKS(10));
   }
 
   return 0;
@@ -434,7 +473,7 @@ bool nrf_read_lock_state()
 {
   uint32_t temp;
   nrf_port_selection(1);
-  temp = nrf_read_port(1, AP_NRF_APPROTECTSTATUS);
+  temp = nrf_read_port(1, AP_NRF_APPROTECTSTATUS, true);
   nrf_port_selection(0);
   return temp & 1;
 }
@@ -443,23 +482,192 @@ void nrf_soft_reset()
 {
   nrf_port_selection(1);
   nrf_write_port(1, AP_NRF_RESET, 1);
-  delay(100);
+  vTaskDelay(pdMS_TO_TICKS(10));
   nrf_write_port(1, AP_NRF_RESET, 0);
   nrf_port_selection(0);
 }
 
+void nrf_power_cycle()
+{
+  pinMode(swd_clock_pin, OUTPUT);
+  pinMode(swd_data_pin, OUTPUT);
+  digitalWrite(swd_clock_pin, LOW);
+  digitalWrite(swd_data_pin, LOW);
+  set_power(LOW);
+
+  vTaskDelay(pdMS_TO_TICKS(400));
+
+  digitalWrite(swd_clock_pin, LOW);
+  pinMode(swd_data_pin, INPUT_PULLUP);
+  set_power(HIGH);
+  vTaskDelay(pdMS_TO_TICKS(3));
+
+  pinMode(swd_clock_pin, OUTPUT);
+  digitalWrite(swd_clock_pin, LOW);
+  pinMode(swd_data_pin, INPUT_PULLUP);
+}
+
+bool nrf_power_up_debug()
+{
+  uint32_t ctrlstat = 0;
+  if (!DP_Write(DP_CTRLSTAT, 0x50000000))
+  {
+    Serial.println("ERROR: failed to write nRF DP CTRL/STAT");
+    return false;
+  }
+
+  uint32_t start = millis();
+  while ((uint32_t)(millis() - start) < 100)
+  {
+    if (!DP_Read(DP_CTRLSTAT, ctrlstat))
+    {
+      vTaskDelay(pdMS_TO_TICKS(10));
+      continue;
+    }
+
+    if ((ctrlstat & 0xA0000000) == 0xA0000000)
+    {
+      Serial.printf("nRF DP debug power up acknowledged: 0x%08lx\r\n", (unsigned long)ctrlstat);
+      return true;
+    }
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
+
+  Serial.printf("ERROR: nRF DP debug power-up ACK timeout: CTRL/STAT=0x%08lx\r\n", (unsigned long)ctrlstat);
+  return false;
+}
+
+void nrf_dump_ctrl_ap(const char *label)
+{
+  DP_Write(DP_SELECT, 0x010000F0);
+  uint32_t idr = nrf_read_port(1, 0xFC, true);
+  DP_Write(DP_SELECT, 0x01000000);
+
+  uint32_t reset = nrf_read_port(1, AP_NRF_RESET, true);
+  uint32_t eraseall = nrf_read_port(1, AP_NRF_ERASEALL, true);
+  uint32_t erase_status = nrf_read_port(1, AP_NRF_ERASEALLSTATUS, true);
+  uint32_t approtect = nrf_read_port(1, AP_NRF_APPROTECTSTATUS, true);
+
+  uint32_t ctrlstat = 0;
+  DP_Read(DP_CTRLSTAT, ctrlstat);
+  DP_Read(DP_RDBUFF, ctrlstat);
+
+  Serial.printf(
+      "%s CTRL-AP: IDR=0x%08lx RESET=0x%08lx ERASEALL=0x%08lx ERASEALLSTATUS=0x%08lx APPROTECTSTATUS=0x%08lx\r\n",
+      label,
+      (unsigned long)idr,
+      (unsigned long)reset,
+      (unsigned long)eraseall,
+      (unsigned long)erase_status,
+      (unsigned long)approtect);
+  Serial.printf(
+      "%s DP CTRL/STAT=0x%08lx STICKYERR=%lu WDATAERR=%lu\r\n",
+      label,
+      (unsigned long)ctrlstat,
+      (ctrlstat & 0x20UL) ? 1UL : 0UL,
+      (ctrlstat & 0x08UL) ? 1UL : 0UL);
+}
+
 void nrf_erase_all()
 {
-  nrf_port_selection(1);
-  nrf_write_port(1, AP_NRF_ERASEALL, 1);
-  delayMicroseconds(100);
-  while (nrf_read_port(1, AP_NRF_ERASEALLSTATUS))
+  pinMode(NRF_POWER, OUTPUT);
+  pinMode(swd_clock_pin, OUTPUT);
+  pinMode(swd_data_pin, OUTPUT);
+
+  digitalWrite(NRF_POWER, LOW);
+  digitalWrite(swd_clock_pin, LOW);
+  digitalWrite(swd_data_pin, LOW);
+  vTaskDelay(pdMS_TO_TICKS(500));
+
+  gpio_set_drive_capability((gpio_num_t)NRF_POWER, GPIO_DRIVE_CAP_3);
+  digitalWrite(swd_clock_pin, LOW);
+  pinMode(swd_data_pin, INPUT_PULLUP);
+  digitalWrite(NRF_POWER, HIGH);
+  delayMicroseconds(1000);
+
+  swd_init();
+  DP_Write(DP_ABORT, 0x0000001E);
+  DP_Write(DP_CTRLSTAT, 0x50000000);
+
+  uint32_t ctrlstat = 0;
+  uint32_t ack_start = millis();
+  while ((uint32_t)(millis() - ack_start) < 100)
   {
+    DP_Read(DP_CTRLSTAT, ctrlstat);
+    DP_Read(DP_RDBUFF, ctrlstat);
+    if ((ctrlstat & 0xF0000000UL) == 0xF0000000UL)
+      break;
+    yield();
   }
+
+  DP_Write(DP_SELECT, 0x01000000);
+
+  nrf_port_selection(1);
+  uint32_t approtect = nrf_read_port(1, AP_NRF_APPROTECTSTATUS, true);
+
+  if (approtect & 1)
+  {
+    nrf_port_selection(0);
+    AP_Write(AP_CSW, 0xA2000002);
+    AP_Write(AP_TAR, 0xE000EDF0);
+    AP_Write(AP_DRW, 0xA05F0003);
+  }
+
+  nrf_port_selection(1);
+  nrf_write_port(1, AP_NRF_RESET, 1);
+  nrf_write_port(1, AP_NRF_ERASEALL, 1);
+  nrf_write_port(1, AP_NRF_RESET, 0);
+
+  Serial.println("Force cold erase sequence complete; collecting diagnostics");
+  nrf_dump_ctrl_ap("BEFORE ERASEALL");
+
+  uint32_t erase_status = nrf_read_port(1, AP_NRF_ERASEALLSTATUS, true);
+  Serial.printf("nRF CTRL-AP APPROTECTSTATUS=0x%08lx ERASEALLSTATUS=0x%08lx\r\n",
+                (unsigned long)approtect, (unsigned long)erase_status);
+
+  uint32_t start = millis();
+  bool stuck = false;
+  while (erase_status != 0)
+  {
+    if ((uint32_t)(millis() - start) >= 15000)
+    {
+      stuck = true;
+      Serial.println("ERROR: nRF CTRL-AP ERASEALLSTATUS stuck at 1 for 15 seconds");
+      break;
+    }
+    vTaskDelay(pdMS_TO_TICKS(10));
+    erase_status = nrf_read_port(1, AP_NRF_ERASEALLSTATUS, true);
+  }
+
+  if (stuck && (approtect & 1))
+  {
+    Serial.println("Trying NVMC ERASEALL fallback because APPROTECT is unprotected");
+    nrf_port_selection(0);
+    write_register(0x4001E504, 2, true);
+    uint32_t ready_start = millis();
+    while (read_register(0x4001E400, true) != 1 &&
+           (uint32_t)(millis() - ready_start) < 100)
+      vTaskDelay(pdMS_TO_TICKS(10));
+    write_register(0x4001E50C, 1, true);
+    ready_start = millis();
+    while (read_register(0x4001E400, true) != 1 &&
+           (uint32_t)(millis() - ready_start) < 15000)
+      vTaskDelay(pdMS_TO_TICKS(10));
+    write_register(0x4001E504, 0, true);
+  }
+
   nrf_write_port(1, AP_NRF_ERASEALL, 0);
+  nrf_write_port(1, AP_NRF_RESET, 1);
+  vTaskDelay(pdMS_TO_TICKS(10));
+  nrf_write_port(1, AP_NRF_RESET, 0);
   nrf_port_selection(0);
-  nrf_soft_reset();
+
+  nrf_power_cycle();
   nrf_begin();
+
+  nrf_port_selection(1);
+  nrf_dump_ctrl_ap("AFTER ERASEALL");
+  nrf_port_selection(0);
 }
 /*
    NRF custom control port END

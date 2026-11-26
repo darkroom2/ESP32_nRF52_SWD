@@ -9,7 +9,7 @@
 uint32_t nrf_begin(bool muted = false);
 uint8_t is_nrf_connected();
 void do_nrf_swd();
-uint32_t nrf_read_port(bool APorDP, uint8_t address);
+uint32_t nrf_read_port(bool APorDP, uint8_t address, bool muted = false);
 void nrf_write_port(bool APorDP, uint8_t address, uint32_t value);
 void nrf_abort_all();
 void nrf_halt();
@@ -43,6 +43,11 @@ void nrf_port_selection(bool new_port);
 bool nrf_read_lock_state();
 void nrf_soft_reset();
 void nrf_erase_all();
+void nrf_power_cycle();
+bool nrf_power_up_debug();
+void nrf_dump_ctrl_ap(const char *label);
+void request_nrf_erase_all();
+void process_swd_commands();
 /*
   NRF custom control port stuff END
 */

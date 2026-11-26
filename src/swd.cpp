@@ -34,48 +34,64 @@ uint32_t swd_init()
 
 bool AP_Write(unsigned addr, uint32_t data)
 {
-  uint8_t retry = 15;
+  uint16_t retry = 1000;
+  uint32_t timeout = millis();
   while (retry--)
   {
     bool state = swd_transfer(addr, 1, 0, data);
     if (state)
       return true;
+    if ((uint32_t)(millis() - timeout) >= 5000)
+      break;
+    yield();
   }
   return false;
 }
 
 bool AP_Read(unsigned addr, uint32_t &data)
 {
-  uint8_t retry = 15;
+  uint16_t retry = 1000;
+  uint32_t timeout = millis();
   while (retry--)
   {
     bool state = swd_transfer(addr, 1, 1, data);
     if (state)
       return true;
+    if ((uint32_t)(millis() - timeout) >= 5000)
+      break;
+    yield();
   }
   return false;
 }
 
 bool DP_Write(unsigned addr, uint32_t data)
 {
-  uint8_t retry = 15;
+  uint16_t retry = 1000;
+  uint32_t timeout = millis();
   while (retry--)
   {
     bool state = swd_transfer(addr, 0, 0, data);
     if (state)
       return true;
+    if ((uint32_t)(millis() - timeout) >= 5000)
+      break;
+    yield();
   }
   return false;
 }
 
 bool DP_Read(unsigned addr, uint32_t &data)
 {
-  uint8_t retry = 15;
+  uint16_t retry = 1000;
+  uint32_t timeout = millis();
   while (retry--)
   {
     bool state = swd_transfer(addr, 0, 1, data);
     if (state)
       return true;
+    if ((uint32_t)(millis() - timeout) >= 5000)
+      break;
+    yield();
   }
   return false;
 }
