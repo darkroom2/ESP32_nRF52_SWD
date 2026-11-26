@@ -331,8 +331,6 @@ String SPIFFSEditor::listFilesRecursively(String path, bool recursive)
   String output = "";
 
   File file = dir.openNextFile();
-  bool isFirstFile = true;
-
   while (file)
   {
     if (file.isDirectory())

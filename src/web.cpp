@@ -205,7 +205,7 @@ void init_web()
                 if (swd_cmd == "init")
                 {
                   char init_string[100] = {0};
-                  sprintf(init_string, "Init of SWD ID: 0x%08x", nrf_begin());
+                  sprintf(init_string, "Init of SWD ID: 0x%08lx", (unsigned long)nrf_begin());
                   answer = init_string;
                 }
                 else if (swd_cmd == "power_on")
@@ -259,7 +259,7 @@ void init_web()
                     if (request->hasParam("address"))
                       read_address = request->getParam("address")->value();
                     char read_flash_string[100] = {0};
-                    sprintf(read_flash_string, "Register read address: 0x%08x value: 0x%08x", (unsigned int)hstol(read_address), read_register(hstol(read_address)));
+                    sprintf(read_flash_string, "Register read address: 0x%08lx value: 0x%08lx", (unsigned long)hstol(read_address), (unsigned long)read_register(hstol(read_address)));
                     answer = read_flash_string;
                   }
                   else if (swd_cmd == "write_register")
@@ -557,7 +557,7 @@ void init_web()
               char buf[chunk_size];
               buffer.readBytes(buf, chunk_size);
 
-              Serial.printf("Ok gonna flash bank final: %i, offset:%08x, len: %i len_callback %i\r\n", final, flash_offset + written_bytes, chunk_size, len);
+              Serial.printf("Ok gonna flash bank final: %i, offset:%08lx, len: %i len_callback %i\r\n", final, (unsigned long)(flash_offset + written_bytes), chunk_size, len);
               nrf_write_bank(flash_offset + written_bytes, (uint32_t *)buf, chunk_size);
               written_bytes += chunk_size;
             }
@@ -590,17 +590,17 @@ void init_web()
               if (buf[3] == 0x02)
               {
                 flash_offset = buf[4] * 0x1000 + buf[5] * 0x10;
-                Serial.printf("Setting flash_offset to %d\r\n", flash_offset);
+                Serial.printf("Setting flash_offset to %ld\r\n", (long)flash_offset);
               }
               else if (buf[3] == 0x04)
               {
                 flash_offset = (flash_offset & 0xFFFF) + (buf[4] << 24) + (buf[5] << 16);
-                Serial.printf("Setting flash_offset to %d\r\n", flash_offset);
+                Serial.printf("Setting flash_offset to %ld\r\n", (long)flash_offset);
               }
               else if (buf[3] == 0x00)
               {
                 int off = buf[1] * 0x100 + buf[2];
-                Serial.printf("Writing flash_offset: 0x%x off 0x%x\r\n", flash_offset, off);
+                Serial.printf("Writing flash_offset: 0x%lx off 0x%lx\r\n", (unsigned long)flash_offset, (unsigned long)off);
                 nrf_write_bank(flash_offset + off, (uint32_t *)(buf + 4), buf[0]);
                 written_bytes += buf[0];
               }
@@ -648,11 +648,11 @@ void init_web()
                 download_len = nrf_ufcr.flash_size - offset;
               }
 
-              Serial.printf("reading flash: offset:0x%X download_len:%d\n", offset, download_len);
+              Serial.printf("reading flash: offset:0x%lX download_len:%d\n", (unsigned long)offset, download_len);
 
               AsyncWebServerResponse *response = request->beginResponse("application/octet-stream", download_len, [](uint8_t *buffer, size_t maxLen, size_t index) -> size_t
                                                                         {
-                                                                          Serial.printf("handle download: index:0x%X maxLen:%d offset:0x%X\n", index, maxLen, offset);
+                                                                          Serial.printf("handle download: index:0x%lX maxLen:%d offset:0x%lX\n", (unsigned long)index, maxLen, (unsigned long)offset);
 
                                                                           if (maxLen > 0)
                                                                           {

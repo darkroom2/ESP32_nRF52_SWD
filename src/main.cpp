@@ -20,7 +20,7 @@ void setup()
   swd_begin();
   glitcher_begin();
   init_web();
-  Serial.printf("SWD Id: 0x%08x\r\n", nrf_begin());
+  Serial.printf("SWD Id: 0x%08lx\r\n", (unsigned long)nrf_begin());
 
 #ifdef ENABLE_OTA
   ArduinoOTA.begin();

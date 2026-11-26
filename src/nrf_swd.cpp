@@ -231,7 +231,7 @@ uint8_t flash_file(uint32_t offset, String &path)
   uint32_t file_size = file.position();
   file.seek(0, SeekSet);
 
-  Serial.printf("Going to write %i bytes to flash\r\n", file_size);
+  Serial.printf("Going to write %lu bytes to flash\r\n", (unsigned long)file_size);
 
   uint8_t buffer[4096] = {0x00};
   long millis_start = millis();
@@ -260,7 +260,7 @@ uint8_t dump_flash_to_file(uint32_t offset, uint32_t read_size, String &path)
     return 1;
   }
 
-  Serial.printf("Going to read %i bytes to file\r\n", read_size);
+  Serial.printf("Going to read %lu bytes to file\r\n", (unsigned long)read_size);
   long millis_start = millis();
 
   uint8_t buffer[4096] = {0x00};
@@ -354,7 +354,7 @@ uint32_t nrf_read_bank_bytes(uint32_t address, uint8_t buffer[], int size){
   int offset = address - (page * PAGE_LEN);
   int al_size = (offset + size > PAGE_LEN) ? PAGE_LEN - offset : size;
 
-  Serial.printf("bank bytes: page:%d, offset:%d size:%d al_size:%d\n", page, offset, size, al_size);
+  Serial.printf("bank bytes: page:%lu, offset:%d size:%d al_size:%d\n", (unsigned long)page, offset, size, al_size);
 
   uint32_t al_buf[PAGE_LEN/4];
   nrf_read_bank(page * PAGE_LEN, al_buf, PAGE_LEN);

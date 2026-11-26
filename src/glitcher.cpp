@@ -78,13 +78,13 @@ void do_glitcher()
   }
 
   delay(_swd_wait_delay);
-  Serial.printf("SWD Id: 0x%08x\r\n", nrf_begin(true));
+  Serial.printf("SWD Id: 0x%08lx\r\n", (unsigned long)nrf_begin(true));
   uint32_t variant_read = read_register(0x10000100);
   if (variant_read == 0x00052832 || variant_read == 0x00052840 || nrf_read_lock_state() == 1)
   {
     Serial.println("We Have a good glitch");
     glitcher_enabled = false;
-    Serial.printf("SWD Id: 0x%08x\r\n", nrf_begin());
+    Serial.printf("SWD Id: 0x%08lx\r\n", (unsigned long)nrf_begin());
   }
 }
 
